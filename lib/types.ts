@@ -44,7 +44,7 @@ export type Mantenedor = {
   ativo: boolean;
 };
 
-export type Config = { metaTotal: number; metaMes: number };
+export type Config = { metaTotal: number; metaMes: number; inicio: string }; // inicio = "AAAA-MM" da 1ª parcela
 
 export type Comprovante = {
   id: string;

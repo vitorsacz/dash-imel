@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { sql } from "@/lib/db";
 import { brl, dataBR } from "@/lib/format";
+import { calcularParcelas } from "@/lib/parcelas";
 
 // Página pública: só números totais, sem nomes nem detalhes.
 export const dynamic = "force-dynamic";
@@ -15,9 +16,14 @@ async function dados() {
     select
       coalesce(sum(case when tipo = 'gasto' then -valor else valor end), 0)::float8 as liquido,
       to_char(min(data), 'YYYY-MM-DD') as inicio,
-      (select meta_total::float8 from config where id = 1) as meta
+      (select meta_total::float8 from config where id = 1) as meta,
+      (select meta_mes::float8 from config where id = 1) as mensal,
+      (select inicio from config where id = 1) as primeira
     from lancamentos`;
-  return { liquido: Math.max(0, r.liquido as number), inicio: r.inicio as string | null, meta: (r.meta as number) ?? 4200 };
+  return {
+    liquido: Math.max(0, r.liquido as number), inicio: r.inicio as string | null, meta: (r.meta as number) ?? 4200,
+    mensal: (r.mensal as number) ?? 450, primeira: (r.primeira as string) ?? "2026-11",
+  };
 }
 
 function tempo(inicio: string | null) {
@@ -28,7 +34,9 @@ function tempo(inicio: string | null) {
 }
 
 export default async function Prestacao() {
-  const { liquido, inicio, meta } = await dados();
+  const { liquido, inicio, meta, mensal, primeira } = await dados();
+  const mesAtual = new Date().toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" }).slice(0, 7);
+  const par = calcularParcelas(liquido, { metaTotal: meta, metaMes: mensal, inicio: primeira }, mesAtual);
   const pct = Math.min(100, (liquido / meta) * 100);
   return (
     <main className="publico">
@@ -43,7 +51,8 @@ export default async function Prestacao() {
           <span>{pct.toFixed(0)}% da meta</span>
           <span>Meta: {brl(meta)}</span>
         </div>
-        <p className="tempo">{tempo(inicio).split(" · ").map((t, i) => <span key={i} style={{ whiteSpace: "nowrap" }}>{i ? " · " : ""}{t}</span>)}</p>
+        <p className="tempo"><b>{par.quitadas} de {par.total} parcelas</b> de {brl(mensal)} já quitadas{par.proxima && par.proxima.coberto > 0 ? ` · ${brl(par.proxima.coberto)} na ${par.proxima.n}ª` : ""}</p>
+        <p className="tempo" style={{ marginTop: 6 }}>{tempo(inicio).split(" · ").map((t, i) => <span key={i} style={{ whiteSpace: "nowrap" }}>{i ? " · " : ""}{t}</span>)}</p>
         <p className="nota">Valor líquido: vendas e doações, já descontados os custos dos doces. Atualizado em tempo real.</p>
       </section>
       <Link className="voltar" href="/login">Área da equipe</Link>

@@ -7,6 +7,7 @@ import type { Encomenda, Estado, Status, Tipo } from "@/lib/types";
 import { brl, dataBR, descLanc, encItens, encTotal, hoje, mesLbl, num, NOME_STATUS, NOME_TIPO } from "@/lib/format";
 import { baixarCSV, baixarPDF, calcular, textoPlanilha } from "@/lib/relatorio";
 import VistaPagamentos from "./Pagamentos";
+import { calcularParcelas, type Parcela } from "@/lib/parcelas";
 
 const ABAS = [
   ["painel", "Painel"], ["encomendas", "Encomendas"], ["pagamentos", "Pagamentos"], ["lancar", "Lançar"], ["produtos", "Produtos"], ["mantenedores", "Mantenedores"],
@@ -82,7 +83,8 @@ export default function Painel({ inicial, temLogin }: { inicial: Estado; temLogi
   const { t, meses, prod } = useMemo(() => calcular(E), [E]);
   const { metaTotal: mt, metaMes: mm } = E.config;
   const km = hoje().slice(0, 7);
-  const cur = meses.find((m) => m.k === km)?.lucro ?? 0;
+  const P = useMemo(() => calcularParcelas(t.lucro, E.config, km), [t.lucro, E.config, km]);
+  const doMes = P.doMes;
   const pct = (v: number, m: number) => `${Math.max(0, Math.min(100, (v / m) * 100))}%`;
 
   return (
@@ -117,9 +119,15 @@ export default function Painel({ inicial, temLogin }: { inicial: Estado; temLogi
                 <div className="row"><span>Meta total</span><span>{brl(Math.max(t.lucro, 0))} de {brl(mt)}</span></div>
                 <div className="bar"><i style={{ width: pct(t.lucro, mt) }} /></div>
               </div>
-              <div className="meter">
-                <div className="row"><span>Parcela de {mesLbl(km)}</span><span>{brl(cur)} de {brl(mm)}</span></div>
-                <div className="bar"><i style={{ width: pct(cur, mm) }} /></div>
+              {doMes ? (
+                <div className="meter">
+                  <div className="row"><span>{doMes.n}ª parcela · {mesLbl(km)}</span><span>{brl(doMes.coberto)} de {brl(doMes.valor)}</span></div>
+                  <div className="bar"><i style={{ width: pct(doMes.coberto, doMes.valor) }} /></div>
+                </div>
+              ) : null}
+              <div className="lbl" style={{ marginTop: 10 }}>
+                {P.quitadas} de {P.total} parcelas quitadas
+                {P.faltaEmDia > 0 ? ` · faltam ${brl(P.faltaEmDia)} para ficar em dia` : P.adiantado > 0 ? ` · ${brl(P.adiantado)} adiantados` : " · em dia"}
               </div>
             </div>
           </div>
@@ -135,7 +143,7 @@ export default function Painel({ inicial, temLogin }: { inicial: Estado; temLogi
 
       <main className="band">
         <div className="wrap">
-          {aba === "painel" && <VistaPainel E={E} t={t} meses={meses} prod={prod} mm={mm} mt={mt} run={run} toast={toast} />}
+          {aba === "painel" && <VistaPainel E={E} t={t} meses={meses} prod={prod} mm={mm} mt={mt} run={run} toast={toast} parcelas={P.lista} />}
           {aba === "encomendas" && <VistaEncomendas E={E} run={run} />}
           {aba === "pagamentos" && <VistaPagamentos E={E} run={run} />}
           {aba === "lancar" && <VistaLancar E={E} run={run} toast={toast} />}
@@ -166,9 +174,10 @@ function Excluir({ onConfirm }: { onConfirm: () => void }) {
 }
 
 /* ================= Painel ================= */
-function VistaPainel({ E, t, meses, prod, mm, mt, run, toast }: Calc & { E: Estado; mm: number; mt: number; run: Run; toast: (s: string) => void }) {
+function VistaPainel({ E, t, meses, prod, mm, mt, run, toast, parcelas }: Calc & { E: Estado; mm: number; mt: number; run: Run; toast: (s: string) => void; parcelas: Parcela[] }) {
   const [metaT, setMetaT] = useState(String(mt).replace(".", ","));
   const [metaM, setMetaM] = useState(String(mm).replace(".", ","));
+  const [inicio, setInicio] = useState(E.config.inicio);
   const pk = Object.keys(prod).sort((a, b) => prod[b].v - prod[a].v);
   return (
     <section>
@@ -178,9 +187,22 @@ function VistaPainel({ E, t, meses, prod, mm, mt, run, toast }: Calc & { E: Esta
         <div className="tile"><small>Gastos com insumos</small><b>{brl(t.gasto)}</b><small>{t.qg} compra(s)</small></div>
         <div className="tile"><small>Mantenedores / mês</small><b>{brl(t.man)}</b><small>{t.manQ} pessoa(s) · {Math.round((t.man / mm) * 100)}% da parcela</small></div>
       </div>
+      <h3>Parcelas</h3>
+      <p className="note" style={{ margin: "0 0 12px" }}>O total arrecadado preenche as parcelas em ordem: a 1ª primeiro, o que sobra vai para a 2ª, e assim por diante. Não importa em que mês o dinheiro entrou.</p>
+      <div className="parcelas">
+        {parcelas.map((p) => (
+          <div key={p.n} className={`parcela ${p.status}${p.atual ? " atual" : ""}${p.vencida ? " vencida" : ""}`}>
+            <div className="p-topo"><b>{p.n}ª</b><span>{mesLbl(p.mes)}</span></div>
+            <div className="bar"><i style={{ width: `${Math.min(100, (p.coberto / p.valor) * 100)}%` }} /></div>
+            <div className="p-valor">{brl(p.coberto)} <small>de {brl(p.valor)}</small></div>
+            <small className="p-status">{p.status === "quitada" ? "Quitada" : p.vencida ? "Atrasada" : p.status === "parcial" ? "Em andamento" : p.atual ? "Mês atual" : "A cobrir"}</small>
+          </div>
+        ))}
+      </div>
       <div className="grid2">
         <div>
-          <h3>Mês a mês</h3>
+          <h3>Movimento por mês</h3>
+          <p className="note" style={{ margin: "0 0 8px" }}>Quanto entrou e saiu em cada mês (pela data do lançamento).</p>
           {meses.length ? (
             <table className="stack">
               <thead><tr><th>Mês</th><th className="n">Vendas</th><th className="n">Doações</th><th className="n">Gastos</th><th className="n">Lucro</th></tr></thead>
@@ -191,7 +213,7 @@ function VistaPainel({ E, t, meses, prod, mm, mt, run, toast }: Calc & { E: Esta
                     <td data-l="Vendas" className="n">{brl(m.venda)}</td>
                     <td data-l="Doações" className="n">{brl(m.doacao)}</td>
                     <td data-l="Gastos" className="n">{brl(m.gasto)}</td>
-                    <td data-l="Lucro" className={"n " + (m.lucro >= mm ? "pos" : m.lucro < 0 ? "neg" : "")}>{brl(m.lucro)}{m.lucro >= mm ? " ✓" : ""}</td>
+                    <td data-l="Lucro" className={"n " + (m.lucro > 0 ? "pos" : m.lucro < 0 ? "neg" : "")}>{brl(m.lucro)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -221,11 +243,12 @@ function VistaPainel({ E, t, meses, prod, mm, mt, run, toast }: Calc & { E: Esta
       </div>
       <details>
         <summary>Ajustar metas</summary>
-        <form className="f" style={{ marginTop: 10 }} onSubmit={(e) => { e.preventDefault(); run(A.salvarMetas(num(metaT), num(metaM)), "Metas salvas"); }}>
+        <form className="f" style={{ marginTop: 10 }} onSubmit={(e) => { e.preventDefault(); run(A.salvarMetas(num(metaT), num(metaM), inicio), "Metas salvas"); }}>
           <div className="two">
             <label>Valor total (R$)<input inputMode="decimal" value={metaT} onChange={(e) => setMetaT(e.target.value)} /></label>
             <label>Parcela mensal (R$)<input inputMode="decimal" value={metaM} onChange={(e) => setMetaM(e.target.value)} /></label>
           </div>
+          <label>Mês da 1ª parcela<input type="month" value={inicio} onChange={(e) => setInicio(e.target.value)} /></label>
           <button>Salvar metas</button>
         </form>
       </details>

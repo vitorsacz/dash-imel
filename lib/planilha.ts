@@ -4,9 +4,10 @@
 import { sql, lerEstado } from "./db";
 import { acesso, PLANILHA_ID } from "./google";
 import type { Estado } from "./types";
+import { calcularParcelas } from "./parcelas";
 
 const API = "https://sheets.googleapis.com/v4/spreadsheets";
-const ABAS = ["Resumo", "Lançamentos", "Encomendas", "Mantenedores", "Comprovantes"] as const;
+const ABAS = ["Resumo", "Parcelas", "Lançamentos", "Encomendas", "Mantenedores", "Comprovantes"] as const;
 type Celula = string | number | boolean | null;
 
 const br = (d?: string | null) => (d ? d.split("-").reverse().join("/") : "");
@@ -38,6 +39,9 @@ function montar(E: Estado, driveIds: Record<string, string>, base: string): Reco
   const ativos = E.mantenedores.filter((m) => m.ativo);
   const aReceber = E.encomendas.filter((e) => !e.pago).reduce((a, e) => a + e.itens.reduce((s, i) => s + i.qtd * i.preco, 0), 0);
   const agora = new Date().toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" });
+  const mesAtual = new Date().toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" }).slice(0, 7);
+  const par = calcularParcelas(lucro, E.config, mesAtual);
+  const mesBR = (k: string) => k.split("-").reverse().join("/");
 
   return {
     Resumo: [
@@ -54,6 +58,13 @@ function montar(E: Estado, driveIds: Record<string, string>, base: string): Reco
       ["Parcela mensal", E.config.metaMes],
       ["Mantenedores ativos / mês", ativos.reduce((a, m) => a + m.valor, 0)],
       ["Encomendas a receber", aReceber],
+      ["Parcelas quitadas", `${par.quitadas} de ${par.total}`],
+      ["Falta para ficar em dia", par.faltaEmDia],
+    ],
+    Parcelas: [
+      ["Parcela", "Mês", "Valor", "Coberto", "Situação"],
+      ...par.lista.map((p) => [`${p.n}ª`, mesBR(p.mes), p.valor, p.coberto,
+        p.status === "quitada" ? "Quitada" : p.vencida ? "Atrasada" : p.status === "parcial" ? "Em andamento" : "A cobrir"]),
     ],
     Lançamentos: [
       ["Data", "Tipo", "Doce", "Qtd", "Preço", "Valor", "Cliente / Pessoa", "Descrição", "Lançado por", "Origem"],

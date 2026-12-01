@@ -19,7 +19,7 @@ export async function lerEstado(): Promise<Estado> {
           (extract(epoch from criado_em) * 1000)::float8 as criado
         from encomendas order by entrega nulls last, criado_em`,
     sql`select id, nome, valor::float8 as valor, contato, dia, ativo from mantenedores order by nome`,
-    sql`select meta_total::float8 as "metaTotal", meta_mes::float8 as "metaMes" from config where id = 1`,
+    sql`select meta_total::float8 as "metaTotal", meta_mes::float8 as "metaMes", inicio from config where id = 1`,
     sql`select id, categoria, lancamento_id as "lancamentoId", pessoa, referencia, valor::float8 as valor, encomenda_id as "encomendaId", mantenedor_id as "mantenedorId",
           nome_arquivo as "nomeArquivo", mime, enviado_por as "enviadoPor", (extract(epoch from criado_em) * 1000)::float8 as criado
         from comprovantes order by criado_em desc`,
@@ -30,7 +30,7 @@ export async function lerEstado(): Promise<Estado> {
     lancamentos,
     encomendas,
     mantenedores,
-    config: config[0] ?? { metaTotal: 4200, metaMes: 450 },
+    config: config[0] ?? { metaTotal: 4200, metaMes: 450, inicio: "2026-11" },
     comprovantes,
     drive: {
       configurado: !!(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET),

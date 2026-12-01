@@ -87,3 +87,6 @@ create table google_conexao (
 alter table comprovantes add column categoria text not null default 'encomenda' check (categoria in ('encomenda','doacao','compra'));
 alter table comprovantes add column lancamento_id text references lancamentos(id) on delete set null;
 alter table google_conexao add column subpastas jsonb not null default '{}';
+
+-- Mês da primeira parcela (as parcelas são preenchidas em sequência com o total arrecadado)
+alter table config add column inicio text not null default '2026-11' check (inicio ~ '^[0-9]{4}-[0-9]{2}$');

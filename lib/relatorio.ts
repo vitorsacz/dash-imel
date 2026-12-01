@@ -1,6 +1,7 @@
 "use client";
 
 import type { Estado } from "./types";
+import { calcularParcelas } from "./parcelas";
 import { brl, dataBR, descLanc, encItens, encTotal, hoje, mesLbl, NOME_STATUS, NOME_TIPO } from "./format";
 
 export function calcular(E: Estado) {
@@ -96,6 +97,14 @@ export async function baixarPDF(E: Estado) {
       ["Falta para a meta", brl(Math.max(mt - t.lucro, 0))], ["Mantenedores ativos / mês", `${brl(t.man)} (${t.manQ})`],
     ],
     columnStyles: { 1: { halign: "right" } },
+  });
+  const par = calcularParcelas(t.lucro, E.config, hoje().slice(0, 7));
+  autoTable(d, {
+    ...base, startY: ult(),
+    head: [["Parcela", "Mês", "Valor", "Coberto", "Situação"]],
+    body: par.lista.map((p) => [`${p.n}ª`, mesLbl(p.mes), brl(p.valor), brl(p.coberto),
+      p.status === "quitada" ? "Quitada" : p.vencida ? "Atrasada" : p.status === "parcial" ? "Em andamento" : "A cobrir"]),
+    columnStyles: { 2: { halign: "right" }, 3: { halign: "right" } },
   });
   if (meses.length)
     autoTable(d, {

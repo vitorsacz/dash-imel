@@ -210,9 +210,11 @@ async function _excluirComprovante(cid: string) {
 }
 
 /* ---------- metas ---------- */
-async function _salvarMetas(metaTotal: number, metaMes: number) {
+async function _salvarMetas(metaTotal: number, metaMes: number, inicio?: string) {
   await exigirAcesso();
-  await sql`update config set meta_total = ${dinheiro(metaTotal) || 4200}, meta_mes = ${dinheiro(metaMes) || 450} where id = 1`;
+  const ini = /^\d{4}-\d{2}$/.test(String(inicio)) ? String(inicio) : null;
+  await sql`update config set meta_total = ${dinheiro(metaTotal) || 4200}, meta_mes = ${dinheiro(metaMes) || 450},
+            inicio = coalesce(${ini}, inicio) where id = 1`;
   return feito();
 }
 
