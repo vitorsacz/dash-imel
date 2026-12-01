@@ -5,6 +5,7 @@ import * as A from "./actions";
 import type { Resposta } from "./actions";
 import type { Comprovante, Encomenda, Estado, Mantenedor } from "@/lib/types";
 import { brl, dataBR, encItens, encTotal, hoje, mesLbl, num } from "@/lib/format";
+import DataPagamento from "./DataPagamento";
 
 type Run = (p: Promise<Resposta>, ok?: string) => Promise<boolean>;
 type Cat = "encomenda" | "doacao" | "compra";
@@ -37,8 +38,8 @@ function Ver({ c }: { c?: Comprovante }) {
   );
 }
 
-export default function VistaPagamentos({ E, run }: { E: Estado; run: Run }) {
-  const km = hoje().slice(0, 7);
+export default function VistaPagamentos({ E, run, dataPag, setDataPag }: { E: Estado; run: Run; dataPag: string; setDataPag: (v: string) => void }) {
+  const km = dataPag.slice(0, 7);
   const formRef = useRef<HTMLFormElement>(null);
   const [alvo, setAlvo] = useState<Alvo>({ cat: "encomenda", id: "" });
   const [arrastando, setArrastando] = useState(false);
@@ -120,7 +121,7 @@ export default function VistaPagamentos({ E, run }: { E: Estado; run: Run }) {
     fd.set("valor", String(num(valor) || ""));
     fd.set("referencia", referencia);
     fd.set("quem", quem);
-    fd.set("hoje", hoje());
+    fd.set("hoje", dataPag);
     fd.set("mes", mesLbl(km));
     fd.set("marcarPago", marcarPago ? "1" : "0");
     fd.set("categoria", alvo.cat);
@@ -173,6 +174,7 @@ export default function VistaPagamentos({ E, run }: { E: Estado; run: Run }) {
 
   return (
     <section>
+      <DataPagamento valor={dataPag} mudar={setDataPag} />
       <div className="tiles">
         <div className="tile"><small>Já recebido</small><b>{brl(recebido)}</b><small>encomendas + mantenedores de {mesLbl(km)}</small></div>
         <div className="tile"><small>Falta receber</small><b>{brl(aReceber)}</b><small>{g.naoPagas.length} encomenda(s) · {g.manFalta.length} mantenedor(es)</small></div>
@@ -282,7 +284,7 @@ export default function VistaPagamentos({ E, run }: { E: Estado; run: Run }) {
       <h3 className="secao">Encomendou e ainda não pagou</h3>
       {tabelaEnc(g.naoPagas, (e) => (
         <>{botaoSubir({ cat: "encomenda", id: e.id })}{" "}
-          <button className="ghost sm" onClick={() => run(A.marcarPago(e.id, true, hoje()), `Pagamento de ${e.cliente} registrado`)}>Pagou sem comprovante</button></>
+          <button className="ghost sm" onClick={() => run(A.marcarPago(e.id, true, dataPag), `Pagamento de ${e.cliente} registrado`)}>Pagou sem comprovante</button></>
       ), "Ninguém devendo encomenda.")}
 
       <h3 className="secao">Pagou, mas ainda não entregamos</h3>

@@ -235,3 +235,13 @@ details[open]>summary.cta small{display:none}
 .parcela.aberta{opacity:.75}
 .parcela .p-valor{white-space:normal}
 .parcela .p-valor small{display:block;font-size:12px}
+
+/* Data do pagamento */
+.data-pag{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;margin-bottom:18px;font-family:"IMEL Titulo",var(--f-outfit),system-ui,sans-serif}
+.data-pag label{display:flex;align-items:center;gap:10px;font-weight:600}
+.data-pag input{width:auto;min-width:170px}
+.data-pag p{margin:0;flex:1 1 260px;font-size:14px;color:var(--mute)}
+.data-pag.outra{border-color:rgba(255,127,50,.8);background:rgba(255,127,50,.14)}
+.data-pag.outra p{color:#ffd2b3}
+input.data-inline{min-height:36px;padding:4px 8px;font-size:14px;width:auto;background:transparent;border-color:transparent}
+input.data-inline:hover,input.data-inline:focus{border-color:var(--line);background:var(--bg)}

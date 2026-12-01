@@ -7,6 +7,7 @@ import type { Encomenda, Estado, Status, Tipo } from "@/lib/types";
 import { brl, dataBR, descLanc, encItens, encTotal, hoje, mesLbl, num, NOME_STATUS, NOME_TIPO } from "@/lib/format";
 import { baixarCSV, baixarPDF, calcular, textoPlanilha } from "@/lib/relatorio";
 import VistaPagamentos from "./Pagamentos";
+import DataPagamento from "./DataPagamento";
 import { calcularParcelas, type Parcela } from "@/lib/parcelas";
 
 const ABAS = [
@@ -17,6 +18,18 @@ type Aba = (typeof ABAS)[number][0];
 export default function Painel({ inicial, temLogin }: { inicial: Estado; temLogin: boolean }) {
   const [E, setE] = useState(inicial);
   const [aba, setAba] = useState<Aba>("painel");
+  // Data usada ao marcar pagamentos; fica salva no aparelho até a pessoa voltar para "hoje"
+  const [dataPag, setDataPagState] = useState(hoje());
+  useEffect(() => {
+    try {
+      const v = localStorage.getItem("imel_data_pag");
+      if (v && /^\d{4}-\d{2}-\d{2}$/.test(v) && v <= hoje()) setDataPagState(v);
+    } catch {}
+  }, []);
+  const setDataPag = (v: string) => {
+    setDataPagState(v);
+    try { if (v === hoje()) localStorage.removeItem("imel_data_pag"); else localStorage.setItem("imel_data_pag", v); } catch {}
+  };
   const [aviso, setAviso] = useState("");
   const [sync, setSync] = useState("Sincronizado");
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -144,11 +157,11 @@ export default function Painel({ inicial, temLogin }: { inicial: Estado; temLogi
       <main className="band">
         <div className="wrap">
           {aba === "painel" && <VistaPainel E={E} t={t} meses={meses} prod={prod} mm={mm} mt={mt} run={run} toast={toast} parcelas={P.lista} />}
-          {aba === "encomendas" && <VistaEncomendas E={E} run={run} />}
-          {aba === "pagamentos" && <VistaPagamentos E={E} run={run} />}
+          {aba === "encomendas" && <VistaEncomendas E={E} run={run} dataPag={dataPag} setDataPag={setDataPag} />}
+          {aba === "pagamentos" && <VistaPagamentos E={E} run={run} dataPag={dataPag} setDataPag={setDataPag} />}
           {aba === "lancar" && <VistaLancar E={E} run={run} toast={toast} />}
           {aba === "produtos" && <VistaProdutos E={E} run={run} />}
-          {aba === "mantenedores" && <VistaMantenedores E={E} run={run} t={t} mm={mm} />}
+          {aba === "mantenedores" && <VistaMantenedores E={E} run={run} t={t} mm={mm} dataPag={dataPag} setDataPag={setDataPag} />}
         </div>
       </main>
       <div className={"toast" + (aviso ? " on" : "")} role="status">{aviso}</div>
@@ -259,7 +272,7 @@ function VistaPainel({ E, t, meses, prod, mm, mt, run, toast, parcelas }: Calc &
 /* ================= Encomendas ================= */
 type Filtro = "aberto" | "pagoEntregar" | "pagar" | "entregue" | "";
 
-function VistaEncomendas({ E, run }: { E: Estado; run: Run }) {
+function VistaEncomendas({ E, run, dataPag, setDataPag }: { E: Estado; run: Run; dataPag: string; setDataPag: (v: string) => void }) {
   const [filtro, setFiltro] = useState<Filtro>("aberto");
   const [aberto, setAberto] = useState(false);
   const [f, setF] = useState({ cliente: "", contato: "", entrega: "", obs: "", pago: false });
@@ -284,7 +297,7 @@ function VistaEncomendas({ E, run }: { E: Estado; run: Run }) {
   async function salvar(ev: FormEvent) {
     ev.preventDefault();
     setSalvando(true);
-    const ok = await run(A.novaEncomenda({ ...f, itens: itens.map((i) => ({ produtoId: i.produtoId, qtd: parseInt(i.qtd) || 0 })), hoje: hoje() }), `Encomenda de ${f.cliente} salva`);
+    const ok = await run(A.novaEncomenda({ ...f, itens: itens.map((i) => ({ produtoId: i.produtoId, qtd: parseInt(i.qtd) || 0 })), hoje: dataPag }), `Encomenda de ${f.cliente} salva`);
     setSalvando(false);
     if (ok) {
       setF({ cliente: "", contato: "", entrega: "", obs: "", pago: false });
@@ -294,6 +307,7 @@ function VistaEncomendas({ E, run }: { E: Estado; run: Run }) {
 
   return (
     <section>
+      <DataPagamento valor={dataPag} mudar={setDataPag} />
       <div className="tiles">
         <div className="tile"><small>A fazer</small><b>{E2.filter((e) => e.status === "afazer").length}</b><small>pedidos</small></div>
         <div className="tile"><small>Prontas p/ entregar</small><b>{E2.filter((e) => e.status === "pronta").length}</b><small>pedidos</small></div>
@@ -363,7 +377,7 @@ function VistaEncomendas({ E, run }: { E: Estado; run: Run }) {
                 </td>
                 <td data-l="" className="n" style={{ whiteSpace: "normal" }}>
                   <button className="sm" onClick={() => run(A.mudarStatus(e.id, prox[e.status][0]), prox[e.status][0] === "entregue" ? `Entregue para ${e.cliente}` : "Atualizado")}>{prox[e.status][1]}</button>{" "}
-                  <button className="ghost sm" onClick={() => run(A.marcarPago(e.id, !e.pago, hoje()), e.pago ? "Pagamento desfeito" : `Pagamento de ${e.cliente} entrou nas vendas`)}>{e.pago ? "Desfazer pago" : "Recebi"}</button>{" "}
+                  <button className="ghost sm" onClick={() => run(A.marcarPago(e.id, !e.pago, dataPag), e.pago ? "Pagamento desfeito" : `Pagamento de ${e.cliente} entrou nas vendas`)}>{e.pago ? "Desfazer pago" : "Recebi"}</button>{" "}
                   <Excluir onConfirm={() => run(A.excluirEncomenda(e.id), "Encomenda excluída")} />
                 </td>
               </tr>
@@ -441,7 +455,10 @@ function VistaLancar({ E, run, toast }: { E: Estado; run: Run; toast: (s: string
           <tbody>
             {lista.map((l) => (
               <tr key={l.id}>
-                <td data-l="Data">{dataBR(l.data)}</td>
+                <td data-l="Data">
+                  <input type="date" className="data-inline" defaultValue={l.data} key={l.data} max={hoje()} aria-label="Data do lançamento"
+                    onChange={(e) => { const v = e.target.value; if (/^\d{4}-\d{2}-\d{2}$/.test(v) && v !== l.data) run(A.alterarDataLancamento(l.id, v), `Data alterada para ${dataBR(v)}`); }} />
+                </td>
                 <td data-l="Tipo"><span className={"tag t-" + l.tipo}>{NOME_TIPO[l.tipo]}</span></td>
                 <td data-l="Descrição">{descLanc(l)}{l.quem && <div className="note">por {l.quem}</div>}</td>
                 <td data-l="Valor" className={"n " + (l.tipo === "gasto" ? "neg" : "pos")}>{l.tipo === "gasto" ? "− " : ""}{brl(l.valor)}</td>
@@ -493,12 +510,13 @@ function VistaProdutos({ E, run }: { E: Estado; run: Run }) {
 }
 
 /* ================= Mantenedores ================= */
-function VistaMantenedores({ E, run, t, mm }: { E: Estado; run: Run; t: Calc["t"]; mm: number }) {
+function VistaMantenedores({ E, run, t, mm, dataPag, setDataPag }: { E: Estado; run: Run; t: Calc["t"]; mm: number; dataPag: string; setDataPag: (v: string) => void }) {
   const [f, setF] = useState({ nome: "", valor: "", contato: "", dia: "" });
-  const km = hoje().slice(0, 7);
+  const km = dataPag.slice(0, 7);
   const pagou = (id: string) => E.lancamentos.some((l) => l.mantenedorId === id && l.data.startsWith(km));
   return (
     <section>
+      <DataPagamento valor={dataPag} mudar={setDataPag} />
       <h2>Mantenedores</h2>
       <p className="note">
         {E.mantenedores.length
@@ -527,7 +545,7 @@ function VistaMantenedores({ E, run, t, mm }: { E: Estado; run: Run; t: Calc["t"
                 <td data-l="Contato">{m.contato}</td>
                 <td data-l={mesLbl(km)}>
                   {pagou(m.id) ? <span className="tag t-doacao">Pago</span> : (
-                    <button className="sm" onClick={() => run(A.registrarPagamentoMantenedor(m.id, hoje(), mesLbl(km)), `Pagamento de ${m.nome} registrado`)}>Registrar pagamento</button>
+                    <button className="sm" onClick={() => run(A.registrarPagamentoMantenedor(m.id, dataPag, mesLbl(km)), `Pagamento de ${m.nome} registrado`)}>Registrar pagamento</button>
                   )}
                 </td>
                 <td data-l="" className="n">

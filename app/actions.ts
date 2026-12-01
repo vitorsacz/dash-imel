@@ -115,6 +115,14 @@ async function _novoLancamento(l: {
   return feito();
 }
 
+async function _alterarDataLancamento(lid: string, data: string) {
+  await exigirAcesso();
+  const d = dataValida(data);
+  if (!d) throw new Error("Data inválida");
+  await sql`update lancamentos set data = ${d}::date where id = ${lid}`;
+  return feito();
+}
+
 async function _excluirLancamento(lid: string) {
   await exigirAcesso();
   await sql`delete from lancamentos where id = ${lid}`;
@@ -242,3 +250,4 @@ async function _sincronizarAgora() {
   return feito();
 }
 export async function sincronizarAgora(): Promise<Resposta> { return seguro(() => _sincronizarAgora(), false); }
+export async function alterarDataLancamento(...a: Parameters<typeof _alterarDataLancamento>): Promise<Resposta> { return seguro(() => _alterarDataLancamento(...a)); }
